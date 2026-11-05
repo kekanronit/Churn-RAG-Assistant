@@ -1,8 +1,8 @@
 # Customer Churn Predictor + RAG Retention Assistant
 
-An end-to-end machine learning and Generative AI project that predicts customer churn, explains the factors contributing to churn risk, and retrieves relevant retention guidance using Retrieval-Augmented Generation (RAG).
+An end-to-end machine learning and Generative AI project that predicts customer churn, explains the factors behind each prediction, and retrieves relevant retention guidance from policy documents using Retrieval-Augmented Generation (RAG).
 
-The application combines **Machine Learning, SQL, RAG, Large Language Models (LLMs), and Streamlit** in a unified Customer 360 dashboard.
+The application combines **machine learning, SQL, SHAP explainability, RAG, large language models (LLMs), and Streamlit** in a single Customer 360 dashboard.
 
 ## Overview
 
@@ -10,91 +10,109 @@ Customer churn is a major challenge for subscription-based businesses. Identifyi
 
 This project provides a workflow to:
 
-- Predict customer churn probability using a trained machine learning model.
-- Classify customers into Low, Medium, and High risk categories.
-- Explain the model features contributing positively to churn risk.
+- Compare several classification models and select the best one using PR-AUC.
+- Predict a calibrated churn probability for an individual customer.
+- Show a Low / Medium / High risk band, plus a separate cost-based "flagged for action" decision.
+- Explain which features push a customer's risk up, using SHAP.
 - Retrieve relevant passages from retention policy documents using semantic search.
-- Generate policy-grounded responses using an LLM.
-- Display customer information, risk assessments, and retention assistance in a Streamlit dashboard.
+- Generate policy-grounded answers with an LLM, citing source files and pages.
+- Record predictions in SQLite without creating duplicates, and show each customer's prediction history.
 
 ## Key Features
 
-### 1. Customer Churn Prediction
+### 1. Model Comparison and Selection
 
-- Trains a Logistic Regression classification pipeline using the Telco Customer Churn dataset.
-- Uses preprocessing for numerical and categorical features.
-- Generates a churn probability for an individual customer.
-- Saves prediction records and model metadata in SQLite.
+- Trains and compares **Logistic Regression**, **Random Forest**, and **HistGradientBoosting** on the Telco Customer Churn dataset (`src/train_compare.py`).
+- Uses a stratified train/test split and stratified 5-fold cross-validation.
+- Reports ROC-AUC, PR-AUC, Brier score, precision, recall, and F1.
+- Selects the best model by **PR-AUC**, which is more informative than accuracy when only about a quarter of customers churn.
 
-### 2. Risk Driver Explanation
+### 2. Calibrated Probabilities and a Cost-Based Threshold
 
-- Analyzes feature contributions from the trained Logistic Regression model.
-- Identifies the strongest positive contributions toward the churn prediction.
-- Displays readable feature labels for easier interpretation.
+- Wraps each model in isotonic calibration (`CalibratedClassifierCV`) so predicted probabilities are meaningful as probabilities.
+- Chooses the "flagged for action" threshold by minimizing an assumed business cost, using out-of-fold predictions on the training set.
+- Keeps two separate ideas in the dashboard:
+  - **Risk band** (display): Low below 35%, Medium 35% to 65% inclusive, High above 65%.
+  - **Flagged for action**: probability at or above the cost-optimal threshold chosen during training.
 
-### 3. Retention Knowledge Base
+These can disagree, and that is intentional: a customer at 30% may still be worth an offer if a missed churner costs much more than a wasted offer.
+
+### 3. Risk Driver Explanation (SHAP)
+
+- Uses SHAP's permutation explainer on the trained pipeline, so the same code works for any of the three model types.
+- Reports each feature's contribution in **percentage points** of churn probability.
+- Groups one-hot encoded columns back into their original feature, so "Contract" appears once rather than as several encoded columns.
+- Shows the strongest contributions that push the customer's risk **up**.
+
+### 4. Retention Knowledge Base
 
 - Extracts text from PDF documents using PyPDF.
-- Generates text embeddings using Sentence Transformers.
-- Stores document chunks and metadata in ChromaDB.
-- Retrieves relevant passages based on semantic similarity.
+- Generates text embeddings using Sentence Transformers (`all-MiniLM-L6-v2`).
+- Stores chunks and metadata in ChromaDB.
+- Retrieves relevant passages by semantic similarity, with source filename and page.
 
-### 4. RAG Retention Assistant
+### 5. RAG Retention Assistant
 
-- Combines retrieved policy passages with a user's question.
-- Uses the Groq API to generate an answer.
-- Returns supporting source filenames and page numbers.
+- Searches the policy documents using only the user's own question, so customer details do not dilute the search.
+- Sends the retrieved passages, the customer profile, and the question to the Groq API.
+- Returns the answer with source filenames and page numbers.
 - Instructs the model not to invent discounts, refunds, or eligibility rules unsupported by the retrieved policy.
+- Shows clear messages for a missing API key, rate limits, timeouts, connection problems, and unavailable models.
 
-### 5. Customer 360 Dashboard
+### 6. Customer 360 Dashboard
 
-Built with Streamlit, the dashboard brings the project components together.
+Built with Streamlit. It displays:
 
-It displays:
 - Customer profile information.
-- Churn probability and risk category.
+- Churn probability, risk band, and the action flag.
 - Model version.
-- Top positive churn-risk feature contributions.
-- A retention question interface.
-- Generated answers and retrieved document sources.
+- Prediction history for the selected customer.
+- Top SHAP risk drivers.
+- A retention question interface with generated answers and sources.
+
+### 7. Engineering Quality
+
+- **No duplicate predictions:** predictions are saved with an upsert keyed on customer, model version, and date, so Streamlit reruns update a row instead of adding one.
+- **Caching:** the churn model, SHAP explainer, and embedding model load once per server process, and SHAP explanations are cached per customer and model version.
+- **Tests:** automated pytest suite covering risk bands, column mapping, duplicate-safe saving, scoring, explanation, retrieval, and assistant error handling.
 
 ## Technology Stack
 
 | Category | Technologies |
 |---|---|
 | Programming Language | Python |
-| Data Processing | Pandas |
+| Data Processing | Pandas, NumPy |
 | Database | SQLite |
 | Machine Learning | Scikit-learn, Joblib |
-| Data Visualization | Matplotlib |
+| Explainability | SHAP |
 | PDF Processing | PyPDF |
 | Embeddings | Sentence Transformers |
 | Vector Database | ChromaDB |
-| Generative AI | Groq API |
-| LLM Integration | Groq Python SDK |
+| Generative AI | Groq API, Groq Python SDK |
 | Frontend / Dashboard | Streamlit |
+| Testing | pytest |
 | Environment Configuration | python-dotenv |
 | Version Control | Git and GitHub |
 
 ## System Architecture
 
 ```text
-                  Customer Dataset
+                  Customer Dataset (CSV)
                          |
                          v
                   SQLite Database
                          |
                          v
-                Customer Data Pipeline
-                         |
-                         v
-               Churn Prediction Model
-                 (Scikit-learn)
+           Calibrated Churn Model (Scikit-learn)
                          |
               +----------+----------+
               |                     |
               v                     v
-       Churn Probability      Risk Driver Explanation
+   Probability + Risk Band     SHAP Risk Drivers
+   + Action Flag                    |
+              |                     |
+              v                     |
+   Prediction History (SQLite)      |
               |                     |
               +----------+----------+
                          |
@@ -126,35 +144,37 @@ It displays:
 
 ## Machine Learning Results
 
-The initial Logistic Regression model was evaluated on a held-out test set.
+Models were evaluated on a stratified held-out test set (20% of the data, about 1,400 customers, roughly a quarter of them churners). Each model's decision threshold was chosen by minimizing an assumed business cost on out-of-fold training predictions, then applied to the test set.
 
-| Metric | Result |
-|---|---:|
-| ROC-AUC | 0.8356 |
-| Accuracy | 0.73 |
-| Churn Precision | 0.49 |
-| Churn Recall | 0.79 |
-| Churn F1-score | 0.61 |
-
-The test set contained 1,409 records, including 374 churned customers.
+| Model | ROC-AUC | PR-AUC | Brier | Threshold | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.8422 | 0.6296 | 0.1383 | 0.27 | 0.518 | 0.775 | 0.621 |
+| Random Forest | 0.8428 | 0.6465 | 0.1368 | 0.24 | 0.496 | 0.824 | 0.619 |
+| **HistGradientBoosting (selected)** | **0.8461** | **0.6606** | **0.1354** | **0.25** | **0.520** | **0.816** | **0.635** |
 
 ### Interpretation
 
-- **ROC-AUC of 0.8356:** The model demonstrates useful discrimination between churned and retained customers.
-- **Churn recall of 0.79:** The model identified approximately 79% of actual churn cases in the test set.
-- **Churn precision of 0.49:** Some customers flagged as potential churners did not churn in the test set.
+- **ROC-AUC 0.846 and PR-AUC 0.66:** the selected model separates churners from retained customers well and ranks best on PR-AUC.
+- **Recall 0.82:** at the chosen threshold, about 82% of actual churners in the test set are flagged.
+- **Precision 0.52:** about half of flagged customers did churn, so a meaningful share of retention offers would go to customers who would have stayed. This is the trade-off the cost assumptions encode.
+- **Differences between the models are small.** A single train/test split cannot show whether HistGradientBoosting is reliably better than the others.
 
-These results reflect the initial model evaluation and should not be interpreted as a guarantee of performance on future customer data.
+### Assumed Business Costs
 
-### Risk Classification
+The threshold depends on two placeholder costs defined in `src/train_compare.py`:
 
-The project uses the following thresholds:
+| Assumption | Value |
+|---|---:|
+| Cost of a missed churner | 300 |
+| Cost of a wasted retention offer | 100 |
 
-| Churn Probability | Risk Level |
-|---|---|
-| Below 35% | Low |
-| 35% to 65%, inclusive | Medium |
-| Above 65% | High |
+These are illustrative. **Replace them with real figures** (for example average customer lifetime value and the true cost of an offer) and retrain before drawing business conclusions. With calibrated probabilities, the optimal threshold is roughly `false-alarm cost / (false-alarm cost + missed-churner cost)`, which is 0.25 here.
+
+### Earlier Baseline
+
+The first version of this project used a single Logistic Regression model (ROC-AUC 0.8356, churn precision 0.49, recall 0.79). The numbers above are not a strict like-for-like comparison, because the earlier model used a different training setup and decision rule.
+
+These results reflect one evaluation on one dataset and are not a guarantee of performance on future customer data.
 
 ## Project Structure
 
@@ -162,38 +182,51 @@ The project uses the following thresholds:
 churn-rag-assistant/
 │
 ├── data/
-│   └── telco.csv                 # Local dataset; not committed
+│   ├── telco.csv                 # Local dataset; not committed
+│   └── churn.db                  # SQLite database; not committed
 │
 ├── docs/
 │   └── Sample_retention_policy.pdf
 │
-├── models/
-│   └── churn_model.joblib        # Generated model; not committed
+├── models/                       # Generated; not committed
+│   ├── churn_model.joblib        # Calibrated model (probabilities)
+│   ├── explainer_pipeline.joblib # Uncalibrated pipeline (SHAP)
+│   ├── background.csv            # SHAP background sample
+│   └── model_metadata.json       # Version, threshold, features, results
 │
 ├── src/
 │   ├── app.py                    # Streamlit Customer 360 dashboard
 │   ├── db.py                     # Database utilities
 │   ├── load_data.py              # Dataset loading
+│   ├── add_service_columns.py    # Adds service columns to the customers table
 │   ├── repair_db.py              # Database repair utilities
 │   ├── inspect_db.py             # Database inspection
 │   ├── check_db.py               # Database validation
 │   ├── generate_tickets.py       # Synthetic support ticket generation
 │   ├── eda.py                    # Exploratory data analysis
-│   ├── train.py                  # Model training and evaluation
-│   ├── predict.py                # Churn prediction
-│   ├── explain.py                # Risk driver explanation
+│   ├── train.py                  # Original single-model training (legacy)
+│   ├── train_compare.py          # Model comparison, calibration, threshold
+│   ├── predict.py                # Scoring, risk bands, prediction history
+│   ├── explain.py                # SHAP risk drivers
 │   ├── index_documents.py        # PDF indexing
-│   ├── retrieve.py               # Semantic retrieval
+│   ├── retrieve.py               # Semantic retrieval (cached)
 │   └── rag_assistant.py          # RAG and LLM integration
 │
-├── tests/                        # Automated tests, if present
+├── tests/
+│   ├── conftest.py
+│   ├── test_churn.py
+│   ├── test_predict.py
+│   ├── test_explain.py
+│   ├── test_retrieve.py
+│   └── test_rag_assistant.py
+│
 ├── vectorstore/                  # Local ChromaDB data; not committed
 ├── requirements.txt
 ├── .gitignore
 └── README.md
 ```
 
-Some generated files and optional folders may be created locally when running the project. The trained model and vector database can be regenerated using the appropriate scripts.
+Generated files and folders are created locally when you run the project and can be regenerated with the scripts below.
 
 ## Getting Started
 
@@ -212,9 +245,7 @@ git clone https://github.com/KekanRonit/churn-rag-assistant.git
 cd churn-rag-assistant
 ```
 
-Replace the repository URL if your GitHub repository uses a different name or URL.
-
-### 2. Create a Virtual Environment
+### 2. Create and Activate a Virtual Environment
 
 On Windows PowerShell:
 
@@ -223,6 +254,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
+Your prompt should start with `(.venv)`. Activate the environment again in every new terminal.
+
 ### 3. Install Dependencies
 
 ```powershell
@@ -230,19 +263,21 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Ensure `requirements.txt` includes the dependencies used by the application, including:
+`requirements.txt` should include:
 
 ```text
 pandas
+numpy
 scikit-learn
-matplotlib
 joblib
+shap
 pypdf
 sentence-transformers
 chromadb
 groq
 python-dotenv
 streamlit
+pytest
 ```
 
 ### 4. Configure Environment Variables
@@ -253,118 +288,124 @@ Create a `.env` file in the project root:
 GROQ_API_KEY=your_groq_api_key_here
 ```
 
-Replace the placeholder with your own API key.
+Optionally set `GROQ_MODEL` to use a different Groq model without editing code.
 
-**Security:** Never commit `.env` or publish your API key. The application loads this value through `python-dotenv`.
+**Security:** never commit `.env` or publish your API key.
 
 ### 5. Prepare the Dataset and Database
 
-Place the Telco Customer Churn CSV file at:
-
-```text
-data/telco.csv
-```
-
-Use the project's database and data-loading scripts to create and populate the SQLite database. For example:
+Place the Telco Customer Churn CSV at `data/telco.csv`, then run both steps:
 
 ```powershell
 python src/load_data.py
+python src/add_service_columns.py
 ```
 
-If the database has not been initialized, follow the setup instructions implemented in `src/db.py` and the relevant scripts.
+`add_service_columns.py` copies eight service columns (phone service, multiple lines, online security, online backup, device protection, tech support, streaming TV, streaming movies) from the CSV into the `customers` table. The model was trained on them, so scoring needs them. It is safe to run more than once. If you rebuild the database, run it again.
 
-### 6. Train the Churn Model
+### 6. Train the Model
 
 ```powershell
-python src/train.py
+python src/train_compare.py
 ```
 
-The trained model is saved locally as:
-
-```text
-models/churn_model.joblib
-```
-
-The prediction and explanation modules require this model file.
+This trains and compares the three models, calibrates them, chooses the threshold, and saves the best model and its metadata to `models/`.
 
 ### 7. Index the Retention Documents
 
-Place your permitted retention policy PDF in the `docs/` directory.
-
-Then run:
+Place your permitted retention policy PDF in `docs/`, then run:
 
 ```powershell
 python src/index_documents.py
 ```
 
-This creates or updates the persistent ChromaDB knowledge base used for retrieval.
+If you re-index while the dashboard is running, restart the dashboard.
 
-### 8. Run the Streamlit Dashboard
-
-From the project root:
+### 8. Run the Dashboard
 
 ```powershell
 python -m streamlit run src/app.py
 ```
 
-Open the local URL displayed in the terminal, usually:
+Open the URL shown in the terminal, usually `http://localhost:8501`. Select a customer, review the churn assessment, and ask the retention assistant a question.
 
-```text
-http://localhost:8501
+After retraining, restart the dashboard: the model is cached for the lifetime of the server process.
+
+### 9. Run the Tests
+
+```powershell
+python -m pytest tests -v
 ```
 
-Select a customer, inspect the churn assessment, and ask the retention assistant a question.
+Some tests need the trained model, the database, or the vector store and skip themselves when those are missing. The assistant tests do not call the Groq API.
 
 ## Example Use Case
 
-Consider a customer with a month-to-month contract, relatively short tenure, and elevated monthly charges.
+Consider a customer with a month-to-month contract, short tenure, and no tech support or online security.
 
 The application can:
 
 1. Retrieve the customer's record from SQLite.
-2. Estimate churn probability using the trained model.
-3. Assign a risk category using the configured thresholds.
-4. Display the strongest positive model feature contributions.
-5. Retrieve relevant retention guidance from indexed documents.
-6. Generate an answer using the retrieved context and the Groq API.
-7. Display the response and its supporting source references.
+2. Estimate a calibrated churn probability.
+3. Assign a risk band and decide whether the customer is flagged for action.
+4. Show the strongest SHAP contributions, such as short tenure and contract type.
+5. Save the prediction to the history table, once per customer, model version, and day.
+6. Search the retention documents for guidance relevant to the user's question.
+7. Generate an answer from the retrieved passages and display it with its sources.
 
-The system supports retention analysis; it does not guarantee that a customer will churn or that a particular intervention will prevent churn.
+The system supports retention analysis. It does not guarantee that a customer will churn or that an intervention will prevent churn.
 
 ## Data and Evaluation Notes
 
-- The customer churn model uses the Telco Customer Churn dataset.
+- The churn model uses the Telco Customer Churn dataset.
 - Synthetic support tickets are generated for development and demonstration.
-- The sample retention policy is synthetic and intended for testing the document retrieval and RAG workflow.
-- The application should not be presented as using a real company's confidential retention policy unless such a policy has actually been supplied and authorized for use.
-- Feature contributions are model-based associations, not proof of causation.
-- The initial evaluation metrics are based on a held-out test set. Further validation and monitoring are needed before real-world deployment.
+- The sample retention policy is synthetic and intended for testing the retrieval and RAG workflow. It should not be presented as a real company's policy.
+- SHAP contributions are model-based associations, not proof of causation. They are computed on the uncalibrated pipeline, so they are approximate relative to the calibrated probability shown, and correlated features (for example tenure and total charges) share credit.
+- The business costs used for the threshold are assumptions.
+- Metrics come from one held-out test set. Further validation and monitoring are needed before real-world use.
+
+## Troubleshooting
+
+- **Long `torchvision` tracebacks when starting Streamlit:** these are harmless warnings caused by Streamlit's file watcher inspecting `transformers` modules. To silence them, create `.streamlit/config.toml` containing:
+
+  ```toml
+  [server]
+  fileWatcherType = "none"
+  ```
+
+  The app then no longer reloads on file changes, so restart it after editing code.
+- **`ModuleNotFoundError` for pandas or streamlit:** the virtual environment is not active. Run `.\.venv\Scripts\Activate.ps1`.
+- **"Customer record is missing model features":** run `python src/add_service_columns.py`.
+- **"Knowledge base not found":** run `python src/index_documents.py`.
+- **Groq model errors:** set `GROQ_MODEL` in `.env` to a model your account supports.
 
 ## Limitations and Future Improvements
 
-Potential next steps include:
+Completed in this version: model comparison, probability calibration, cost-based threshold, SHAP explanations, duplicate-safe prediction saving, prediction history, model and embedding caching, Groq error handling, and automated tests.
 
-- Add automated tests for predictions, database operations, and retrieval.
-- Prevent duplicate prediction records during Streamlit reruns.
-- Cache expensive model and embedding initialization.
-- Evaluate retrieval relevance and answer faithfulness systematically.
-- Improve the dashboard with customer search, analytics, and historical prediction views.
-- Add robust logging and API error handling.
-- Explore model calibration and threshold selection based on business costs.
+Remaining ideas:
+
+- Replace the placeholder business costs with real figures, and check calibration with a reliability plot.
+- Report cross-validated metrics with confidence intervals, so differences between models can be judged properly.
+- Improve document chunking to split on sections or sentences instead of fixed character counts, which currently cut passages mid-word.
+- Evaluate retrieval systematically (question to expected passage, hit rate at k) and check answer faithfulness against the retrieved text.
+- Index longer, multi-page policies; the sample policy is a single page.
+- Show features that reduce a customer's risk, not only those that raise it.
+- Add customer search, portfolio-level analytics, and charts to the dashboard.
+- Add structured logging and monitoring.
 - Add authentication and access control before exposing customer data in a deployed application.
 - Deploy the application using an appropriate hosting environment.
 
 ## What I Learned
 
-This project brings together several areas of software and AI engineering:
-
 - Preparing and querying structured data with SQL and SQLite.
-- Building and evaluating a machine learning classification pipeline.
-- Explaining model predictions through feature contributions.
-- Processing PDF documents and creating semantic embeddings.
-- Implementing retrieval-augmented generation with a vector database and an LLM API.
-- Integrating machine learning and generative AI components into a Streamlit application.
-- Managing environment variables, dependencies, and source code using Git.
+- Comparing classification models fairly, and choosing metrics suited to imbalanced data.
+- Calibrating probabilities and choosing a decision threshold from business costs.
+- Explaining predictions with SHAP and translating them into plain language.
+- Processing PDFs, creating embeddings, and building retrieval-augmented generation with a vector database and an LLM API.
+- Making a Streamlit app fast and safe to rerun, using caching and idempotent database writes.
+- Handling API failures gracefully, and writing automated tests for ML and RAG code.
+- Managing environment variables, dependencies, and source code with Git.
 
 ## Author
 
