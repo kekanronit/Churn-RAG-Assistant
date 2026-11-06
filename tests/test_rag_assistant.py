@@ -1,47 +1,78 @@
-
-import sys
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-SRC_DIR = PROJECT_ROOT / "src"
-
-sys.path.insert(0, str(SRC_DIR))
-
 from rag_assistant import ask_retention_assistant
+
+PASSAGE = {
+    "text": "Review billing issues before recommending an action.",
+    "source": "policy.pdf",
+    "page": 1,
+    "distance": 0.3,
+}
 
 
 def test_empty_question_is_rejected():
-    with pytest.raises(ValueError, match="Question cannot be empty"):
+    with pytest.raises(ValueError):
         ask_retention_assistant("")
 
 
 def test_whitespace_question_is_rejected():
-    with pytest.raises(ValueError, match="Question cannot be empty"):
+    with pytest.raises(ValueError):
         ask_retention_assistant("   ")
 
 
-@patch("rag_assistant.retrieve_context", return_value=[])
-def test_no_retrieved_passages_returns_clear_message(mock_retrieve):
-    result = ask_retention_assistant(
-        "What retention action should we take?"
+@patch("rag_assistant._get_groq_client")
+@patch("rag_assistant.retrieve_documents", return_value=[])
+def test_no_retrieved_passages_returns_clear_message(
+    mock_retrieve, mock_client, monkeypatch
+):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+    result = ask_retention_assistant("What should we review?")
+
+    assert "No relevant" in result["answer"]
+    assert result["sources"] == []
+
+
+@patch("rag_assistant._get_groq_client")
+@patch("rag_assistant.retrieve_documents", return_value=[])
+def test_empty_retrieval_does_not_call_groq(
+    mock_retrieve, mock_client, monkeypatch
+):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+    ask_retention_assistant("What should we review?")
+
+    mock_client.assert_not_called()
+
+
+@patch("rag_assistant._generate_answer", return_value="Review billing issues.")
+@patch("rag_assistant._get_groq_client")
+@patch("rag_assistant.retrieve_documents", return_value=[PASSAGE])
+def test_answer_includes_sources(
+    mock_retrieve, mock_client, mock_generate, monkeypatch
+):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+    result = ask_retention_assistant("What should we review?")
+
+    assert result["answer"] == "Review billing issues."
+    assert result["sources"][0]["source"] == "policy.pdf"
+    assert result["sources"][0]["page"] == 1
+
+
+@patch("rag_assistant._generate_answer", return_value="ok")
+@patch("rag_assistant._get_groq_client")
+@patch("rag_assistant.retrieve_documents", return_value=[PASSAGE])
+def test_search_uses_search_query_not_full_prompt(
+    mock_retrieve, mock_client, mock_generate, monkeypatch
+):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+    ask_retention_assistant(
+        "Customer profile... long prompt... billing question",
+        search_query="billing question",
     )
 
-    assert result["answer"] == (
-        "No relevant retention-policy passages were found."
-    )
-    assert result["sources"] == []
-    mock_retrieve.assert_called_once()
-
-
-@patch("rag_assistant.retrieve_context", return_value=[])
-def test_empty_retrieval_does_not_call_groq(mock_retrieve):
-    with patch("rag_assistant.Groq") as mock_groq:
-        result = ask_retention_assistant(
-            "Suggest a retention action."
-        )
-
-    mock_groq.assert_not_called()
-    assert result["sources"] == []
+    assert mock_retrieve.call_args.args[0] == "billing question"

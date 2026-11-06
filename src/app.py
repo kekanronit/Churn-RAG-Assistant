@@ -1,4 +1,3 @@
-
 import sqlite3
 import sys
 from pathlib import Path
@@ -17,9 +16,10 @@ DB_PATH = PROJECT_ROOT / "data" / "churn.db"
 # Make modules in src importable
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from predict import score_customer
-from explain import explain_customer
+from predict import get_history, load_artifacts, score_customer
+from explain import explain_customer, warm_up
 from rag_assistant import ask_retention_assistant
+from retrieve import warm_up as warm_up_retrieval
 
 
 st.set_page_config(
@@ -35,7 +35,7 @@ st.caption(
 
 
 # =========================================================
-# 2. LOAD CUSTOMER DATA
+# 2. CACHED LOADERS
 # =========================================================
 
 @st.cache_data
@@ -58,11 +58,28 @@ def load_customers():
         )
 
 
+@st.cache_resource(show_spinner="Loading churn model and explainer...")
+def warm_up_models():
+    """Load the churn model, SHAP explainer and embedding model once per server process."""
+    load_artifacts()
+    warm_up()
+    warm_up_retrieval()
+    return True
+
+
+@st.cache_data(show_spinner=False)
+def cached_explanation(customer_id: str, model_version: str):
+    """SHAP is the slowest step, so cache it per customer and model version.
+    model_version is part of the cache key: retraining invalidates old entries."""
+    return explain_customer(customer_id, top_n=5)
+
+
 # =========================================================
 # 3. CUSTOMER PROFILE
 # =========================================================
 
 try:
+    warm_up_models()
     customers = load_customers()
 
     if customers.empty:
@@ -143,10 +160,11 @@ try:
     st.header("📈 Churn Risk Assessment")
 
     with st.spinner("Calculating customer churn risk..."):
+        # score_customer saves with an upsert, so reruns never create duplicates
         prediction = score_customer(selected_id)
-        explanation = explain_customer(
+        explanation = cached_explanation(
             selected_id,
-            top_n=5,
+            prediction["model_version"],
         )
 
     probability = float(
@@ -154,6 +172,7 @@ try:
     )
 
     risk_level = prediction["risk_level"]
+    flagged = bool(prediction["flagged_for_action"])
 
     metric1, metric2, metric3 = st.columns(3)
 
@@ -168,9 +187,11 @@ try:
     )
 
     metric3.metric(
-        "Model Version",
-        prediction["model_version"],
+        "Flagged for Action",
+        "Yes" if flagged else "No",
     )
+
+    st.caption(f"Model version: {prediction['model_version']}")
 
     st.write("**Churn Probability Indicator**")
 
@@ -195,9 +216,18 @@ try:
         )
 
     st.caption(
-        "Risk thresholds: Low < 35%; "
-        "Medium 35%–65%; High > 65%."
+        "Risk bands (display): Low < 35%; "
+        "Medium 35%–65%; High > 65%. "
+        f"Action flag: probability ≥ {prediction['action_threshold']:.0%}, "
+        "a threshold chosen from assumed business costs during training."
     )
+
+    with st.expander("Prediction history"):
+        history = get_history(selected_id)
+        if history.empty:
+            st.info("No saved predictions yet.")
+        else:
+            st.dataframe(history, width="stretch", hide_index=True)
 
     st.divider()
 
@@ -209,9 +239,9 @@ try:
     st.header("🔍 Why Is This Customer at Risk?")
 
     st.caption(
-        "The following are positive Logistic Regression feature "
-        "contributions in log-odds space. They are not causal "
-        "explanations or percentage-point increases."
+        "These are the strongest SHAP feature contributions pushing this "
+        "customer's churn probability up, in percentage points. They are "
+        "approximate, model-based associations, not causal explanations."
     )
 
     drivers = explanation["top_drivers"]
@@ -219,9 +249,9 @@ try:
     if drivers:
         for index, driver in enumerate(drivers, start=1):
             st.write(
-                f"**{index}. {driver['label']}**"
+                f"**{index}. {driver['label']}** = {driver['value']}"
                 f" — contribution: "
-                f"+{driver['contribution']:.4f}"
+                f"+{driver['contribution'] * 100:.1f} pts"
             )
 
     else:
@@ -308,7 +338,8 @@ try:
                     "recommendations..."
                 ):
                     result = ask_retention_assistant(
-                        combined_question
+                        combined_question,
+                        search_query=question.strip(),
                     )
 
                 st.subheader("💡 Retention Recommendations")

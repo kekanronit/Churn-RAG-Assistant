@@ -1,9 +1,8 @@
+.env
 .venv/
 __pycache__/
-*.py[cod]
-.env
-data/*.csv
-data/*.db
-data/*.png
+.pytest_cache/
+data/
+models/
 vectorstore/
-models/*.joblib
+backup/babel.json
