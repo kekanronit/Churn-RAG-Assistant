@@ -1,14 +1,12 @@
 import re
 from functools import lru_cache
-from pathlib import Path
 
 import joblib
 import pandas as pd
 import shap
 
+from paths import MODELS_DIR
 from predict import load_artifacts, load_customer_row, prepare_features
-
-MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
 
 EXPLANATION_METHOD = (
     "SHAP (permutation explainer) on the uncalibrated pipeline; "

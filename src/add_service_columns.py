@@ -1,13 +1,13 @@
 """One-time migration: add the eight service columns from data/telco.csv to the
 customers table in data/churn.db. Safe to run more than once."""
 import sqlite3
-from pathlib import Path
 
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DB_PATH = PROJECT_ROOT / "data" / "churn.db"
-CSV_PATH = PROJECT_ROOT / "data" / "telco.csv"
+from paths import DATA_DIR
+
+DB_PATH = DATA_DIR / "churn.db"
+CSV_PATH = DATA_DIR / "telco.csv"
 
 # CSV column -> database column
 COLUMN_MAP = {

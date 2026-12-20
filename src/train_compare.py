@@ -1,6 +1,5 @@
 import json
 from datetime import date
-from pathlib import Path
 
 import joblib
 import numpy as np
@@ -17,13 +16,13 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_te
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from paths import DATA_DIR, MODELS_DIR
+
 RANDOM_STATE = 42
 COST_MISSED_CHURNER = 300   # assumed value lost when a churner is not flagged
 COST_FALSE_ALARM = 100      # assumed cost of a retention offer wasted on a loyal customer
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DATA_PATH = PROJECT_ROOT / "data" / "telco.csv"
-MODELS_DIR = PROJECT_ROOT / "models"
+DATA_PATH = DATA_DIR / "telco.csv"
 
 df = pd.read_csv(DATA_PATH)
 df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")

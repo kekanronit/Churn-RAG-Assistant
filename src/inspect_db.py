@@ -1,12 +1,9 @@
 
 import sqlite3
-from pathlib import Path
 
-db_path = (
-    Path(__file__).resolve().parent.parent
-    / "data"
-    / "churn.db"
-)
+from paths import DATA_DIR
+
+db_path = DATA_DIR / "churn.db"
 
 with sqlite3.connect(db_path) as conn:
     print("Database:", db_path)

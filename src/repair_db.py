@@ -1,9 +1,9 @@
 
 import sqlite3
-from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = ROOT_DIR / "data" / "churn.db"
+from paths import DATA_DIR
+
+DB_PATH = DATA_DIR / "churn.db"
 
 
 def repair_database():

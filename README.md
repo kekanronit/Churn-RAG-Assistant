@@ -331,7 +331,29 @@ Open the URL shown in the terminal, usually `http://localhost:8501`. Select a cu
 
 After retraining, restart the dashboard: the model is cached for the lifetime of the server process.
 
-### 9. Run the Tests
+### 9. Deploy on Render
+
+This repository includes a Render Blueprint in `render.yaml`. It builds the app from `Dockerfile`, runs Streamlit on Render's assigned port, and mounts a persistent disk at `/var/data`. The disk is required because the app writes to SQLite and ChromaDB. The Blueprint uses a Standard instance for the ML dependencies and declares `GROQ_API_KEY` as a secret. The Python modules currently run in the same Streamlit process; Docker packages the app together rather than introducing a separate API service.
+
+1. Push the repository to GitHub and create a new Blueprint on Render from that repository.
+2. Set `GROQ_API_KEY` when Render prompts for the secret. Optionally set `GROQ_MODEL` to a model available to your Groq account.
+3. Before initializing the app, securely place your Telco CSV at `/var/data/data/telco.csv` on the service's persistent disk. The CSV and generated database/model files are intentionally excluded from Git; do not commit customer data or API keys.
+4. Open the service Shell and run:
+
+   ```sh
+   mkdir -p /var/data/data
+   python src/load_data.py
+   python src/add_service_columns.py
+   python src/train_compare.py
+   python src/index_documents.py
+   ```
+
+   These commands create the SQLite database, trained model artifacts, and Chroma index on the persistent disk. The sample retention PDF is included in `docs/` and is indexed by the last command.
+5. Open the service's `onrender.com` URL. Future deploys keep the files on the mounted disk. The persistent disk is attached to one instance, so this setup is intended for a single web-service instance.
+
+The app and preparation scripts use `APP_DATA_DIR` (set to `/var/data` by the Blueprint). Locally, it defaults to the project root, preserving the existing `data/`, `models/`, and `vectorstore/` paths.
+
+### 10. Run the Tests
 
 ```powershell
 python -m pytest tests -v

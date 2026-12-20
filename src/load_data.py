@@ -1,12 +1,12 @@
 
 import sqlite3
-from pathlib import Path
 
 import pandas as pd
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-DATA_PATH = ROOT_DIR / "data" / "telco.csv"
-DB_PATH = ROOT_DIR / "data" / "churn.db"
+from paths import DATA_DIR
+
+DATA_PATH = DATA_DIR / "telco.csv"
+DB_PATH = DATA_DIR / "churn.db"
 
 
 def load_customers():

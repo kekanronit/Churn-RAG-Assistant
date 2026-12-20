@@ -6,10 +6,9 @@ import chromadb
 from pypdf import PdfReader
 from sentence_transformers import SentenceTransformer
 
+from paths import PROJECT_ROOT, VECTORSTORE_DIR
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-DOCS_DIR = ROOT_DIR / "docs"
-VECTORSTORE_DIR = ROOT_DIR / "vectorstore"
+DOCS_DIR = PROJECT_ROOT / "docs"
 
 COLLECTION_NAME = "retention_knowledge_base"
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"

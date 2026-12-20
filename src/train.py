@@ -1,6 +1,5 @@
 
 import sqlite3
-from pathlib import Path
 
 import joblib
 import pandas as pd
@@ -17,10 +16,10 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from paths import DATA_DIR, MODELS_DIR
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = ROOT_DIR / "data" / "churn.db"
-MODEL_DIR = ROOT_DIR / "models"
+DB_PATH = DATA_DIR / "churn.db"
+MODEL_DIR = MODELS_DIR
 MODEL_PATH = MODEL_DIR / "churn_model.joblib"
 
 

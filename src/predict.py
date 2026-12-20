@@ -3,14 +3,13 @@ import re
 import sqlite3
 from datetime import date, datetime
 from functools import lru_cache
-from pathlib import Path
 
 import joblib
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MODELS_DIR = PROJECT_ROOT / "models"
-DB_PATH = PROJECT_ROOT / "data" / "churn.db"
+from paths import DATA_DIR, MODELS_DIR
+
+DB_PATH = DATA_DIR / "churn.db"
 
 # New table, so any table your older code created is left untouched
 HISTORY_TABLE = "churn_prediction_history"

@@ -1,12 +1,12 @@
 
 import sqlite3
-from pathlib import Path
 
 import pandas as pd
 import matplotlib.pyplot as plt
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = ROOT_DIR / "data" / "churn.db"
+from paths import DATA_DIR
+
+DB_PATH = DATA_DIR / "churn.db"
 
 
 def run_eda():

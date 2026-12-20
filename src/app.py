@@ -11,16 +11,18 @@ import streamlit as st
 # =========================================================
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = PROJECT_ROOT / "data" / "churn.db"
 
 # Make modules in src importable
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from paths import DATA_DIR
 from predict import get_history, load_artifacts, score_customer
 from explain import explain_customer, warm_up
 from rag_assistant import ask_retention_assistant
 from retrieve import warm_up as warm_up_retrieval
 
+
+DB_PATH = DATA_DIR / "churn.db"
 
 st.set_page_config(
     page_title="Customer 360 | Churn Intelligence",

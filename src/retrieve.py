@@ -1,15 +1,13 @@
 import logging
 from functools import lru_cache
-from pathlib import Path
 
 import chromadb
 from sentence_transformers import SentenceTransformer
 
+from paths import VECTORSTORE_DIR
+
 
 logger = logging.getLogger(__name__)
-
-ROOT_DIR = Path(__file__).resolve().parent.parent
-VECTORSTORE_DIR = ROOT_DIR / "vectorstore"
 
 COLLECTION_NAME = "retention_knowledge_base"
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
