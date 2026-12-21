@@ -1,3 +1,12 @@
+---
+title: Churn RAG Assistant
+emoji: 📊
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+---
+
 # Customer Churn Predictor + RAG Retention Assistant
 
 An end-to-end machine learning and Generative AI project that predicts customer churn, explains the factors behind each prediction, and retrieves relevant retention guidance from policy documents using Retrieval-Augmented Generation (RAG).
@@ -353,7 +362,17 @@ This repository includes a Render Blueprint in `render.yaml`. It builds the app 
 
 The app and preparation scripts use `APP_DATA_DIR` (set to `/var/data` by the Blueprint). Locally, it defaults to the project root, preserving the existing `data/`, `models/`, and `vectorstore/` paths.
 
-### 10. Run the Tests
+### 10. Deploy with Hugging Face Docker Spaces
+
+The root `README.md` contains the Docker Space metadata, and the `Dockerfile` listens on port `7860` by default. Create a Docker Space on Hugging Face, then push the repository files to that Space's Git repository. The account may need a paid plan to create a Docker Space; check the current plan and hardware terms in Hugging Face before proceeding.
+
+Set `GROQ_API_KEY` as a Space secret in **Settings → Variables and secrets**. Do not put it in the repository or Dockerfile.
+
+The database, model files, and Chroma index are excluded from Git and Docker builds. The Space's normal disk is ephemeral, so generated customer history and indexes can be lost when it restarts. For persistence, attach a Hugging Face Storage Bucket mounted at `/data`, then provide the required `data/churn.db`, `models/` artifacts, and `vectorstore/` index there. If using customer data, keep the Space and storage private and do not upload sensitive records to a public Space. The Telco CSV is needed to generate the SQLite database and train model artifacts; it is not included in this repository.
+
+The image includes a large ML dependency stack and may take a long time to build. The local Docker image is not automatically used by Spaces; Hugging Face builds the image from the Space repository.
+
+### 11. Run the Tests
 
 ```powershell
 python -m pytest tests -v
