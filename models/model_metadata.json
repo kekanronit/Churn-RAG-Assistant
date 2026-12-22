@@ -1,0 +1,90 @@
+{
+  "model_version": "hist_gradient_boosting_2026-11-04",
+  "best": {
+    "model": "hist_gradient_boosting",
+    "roc_auc": 0.8461,
+    "pr_auc": 0.6606,
+    "brier": 0.1354,
+    "threshold": 0.25,
+    "precision": 0.52,
+    "recall": 0.816,
+    "f1": 0.635
+  },
+  "all_results": [
+    {
+      "model": "logistic_regression",
+      "roc_auc": 0.8422,
+      "pr_auc": 0.6296,
+      "brier": 0.1383,
+      "threshold": 0.27,
+      "precision": 0.518,
+      "recall": 0.775,
+      "f1": 0.621
+    },
+    {
+      "model": "random_forest",
+      "roc_auc": 0.8428,
+      "pr_auc": 0.6465,
+      "brier": 0.1368,
+      "threshold": 0.24,
+      "precision": 0.496,
+      "recall": 0.824,
+      "f1": 0.619
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "roc_auc": 0.8461,
+      "pr_auc": 0.6606,
+      "brier": 0.1354,
+      "threshold": 0.25,
+      "precision": 0.52,
+      "recall": 0.816,
+      "f1": 0.635
+    }
+  ],
+  "threshold": 0.25,
+  "feature_columns": [
+    "gender",
+    "SeniorCitizen",
+    "Partner",
+    "Dependents",
+    "tenure",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+    "MonthlyCharges",
+    "TotalCharges"
+  ],
+  "numeric_columns": [
+    "SeniorCitizen",
+    "tenure",
+    "MonthlyCharges",
+    "TotalCharges"
+  ],
+  "categorical_columns": [
+    "gender",
+    "Partner",
+    "Dependents",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod"
+  ]
+}
